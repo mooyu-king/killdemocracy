@@ -65,6 +65,38 @@
     }));
   }
 
+  // Keep each comparison usable as a set of links when scripting is unavailable.
+  for (const group of document.querySelectorAll('[data-picker]')) {
+    const links = [...group.querySelectorAll('nav a[aria-controls]')];
+    const panels = links.map(link => document.getElementById(link.getAttribute('aria-controls')));
+    if (!links.length || panels.some(panel => !panel)) continue;
+    const select = current => links.forEach((link,i) => {
+      if (i === current) link.setAttribute('aria-current','true');
+      else link.removeAttribute('aria-current');
+      panels[i].hidden = i !== current;
+    });
+    const fromHash = () => links.findIndex(link => link.hash === location.hash);
+    select(Math.max(0, fromHash()));
+    for (const [i,link] of links.entries()) {
+      link.addEventListener('click', event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        select(i);
+        if (location.hash !== link.hash) history.replaceState(history.state, '', link.hash);
+      });
+    }
+    window.addEventListener('hashchange', () => {
+      const index = fromHash();
+      if (index >= 0) {
+        select(index);
+        group.scrollIntoView({ block: 'start' });
+      }
+    });
+    if (fromHash() >= 0) window.addEventListener('load', () => {
+      if (fromHash() >= 0) group.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }, {once:true});
+  }
+
   const viewer = query('.shot-dialog');
   if (viewer?.showModal) {
     const panel = viewer.querySelector('.image-viewport');
