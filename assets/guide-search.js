@@ -1,7 +1,7 @@
 // The index is built from the same links that work without JavaScript.
 // Queries never leave this page.
 const ignored = new Set('a al and an by can como de del do el en for guia guias guide guides how i la las le los me mi no of para por puedo que se the to un una y kill democracy'.split(' '));
-const words = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\d]+/gu) || [];
+const words = value => value.toLowerCase().replace(/(\d)[.,](?=\d{3}\b)/g, '$1').normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\d]+/gu) || [];
 
 export function indexTerms(title, terms) {
   const heading = new Set(words(title));

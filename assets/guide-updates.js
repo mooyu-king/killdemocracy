@@ -1,0 +1,112 @@
+export function compareCosts(balance, price, extra) {
+  const fields = [balance.trim(),price.trim(),extra.trim() || '0'];
+  if (fields.some(field => !/^\d{1,9}$/.test(field))) return null;
+  const [points, cost, before] = fields.map(Number);
+  return { now:points-cost, after:points-before-cost, affordable:before<=points };
+}
+
+function setupCalculator(form) {
+  const es = document.documentElement.lang === 'es';
+  const inputs = [...form.querySelectorAll('input')];
+  const result = form.querySelector('output');
+  const format = new Intl.NumberFormat(es?'es-ES':'en-US');
+  function difference(value) {
+    if (!value) return es?'Saldo exacto':'Exact balance';
+    const n = format.format(Math.abs(value));
+    if (value < 0) return es?`Faltan ${n}`:`Short by ${n}`;
+    return es?`Sobran ${n}`:`${n} left`;
+  }
+  function update() {
+    const check = compareCosts(...inputs.map(input=>input.value));
+    inputs.forEach(input=>input.setAttribute('aria-invalid',String(!input.validity.valid)));
+    if (!check) {
+      result.textContent = es?'Usa de 1 a 9 dígitos por importe, sin puntos ni comas.':'Use 1 to 9 digits per amount, without dots or commas.';
+      return;
+    }
+    const labels = es?['Sin gasto previo','Con gasto previo']:['Buy directly','Buy another card first'];
+    const after = check.affordable ? difference(check.after) : es?'No alcanza para ese gasto':'Cannot afford the first purchase';
+    result.replaceChildren(...[difference(check.now),after].map((value,i)=>{
+      const row = document.createElement('span');
+      const amount = document.createElement('strong');
+      amount.textContent = value;
+      row.append(labels[i],amount);
+      row.classList.toggle('short', (i ? check.after : check.now) < 0);
+      return row;
+    }));
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('reset', () => requestAnimationFrame(update));
+  form.addEventListener('submit', event => event.preventDefault());
+  update();
+  form.hidden = false;
+}
+
+function setupCardBalance(form) {
+  const es = document.documentElement.lang === 'es';
+  const input = form.elements.balance;
+  const output = form.querySelector('output');
+  const format = new Intl.NumberFormat(es ? 'es-ES' : 'en-US');
+  function update() {
+    const result = compareCosts(input.value, '1100', '');
+    const valid = input.validity.valid && result !== null;
+    input.setAttribute('aria-invalid', String(!valid));
+    output.classList.toggle('short', !valid || result.now < 0);
+    if (!valid) {
+      output.textContent = es ? 'Escribe de 1 a 9 dígitos, sin puntos ni comas.' : 'Use 1 to 9 digits without dots or commas.';
+      return;
+    }
+    const n = format.format(Math.abs(result.now));
+    if (result.now === 0) output.textContent = es ? 'Saldo exacto. Quedarían 0 puntos.' : 'Exact balance. You would have 0 left.';
+    else if (result.now === -1 && es) output.textContent = 'Te falta 1 punto';
+    else if (result.now === 1 && es) output.textContent = 'Te quedaría 1 punto';
+    else if (result.now < 0) output.textContent = es ? 'Te faltan ' + n : 'Short by ' + n;
+    else output.textContent = es ? 'Te quedarían ' + n : n + ' left after purchase';
+  }
+  for (const preset of form.querySelectorAll('[data-example]')) {
+    preset.addEventListener('click', () => {
+      input.value = preset.dataset.example;
+      update();
+    });
+  }
+  form.addEventListener('submit', event => event.preventDefault());
+  input.addEventListener('input',update);
+  form.hidden = false;
+  update();
+}
+
+function setupTicker(bar) {
+  const button = bar.querySelector('button');
+  const viewport = bar.querySelector('.updates-window');
+  const track = bar.querySelector('.updates-track');
+  button.addEventListener('click', () => {
+    const paused = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(paused));
+    button.title = paused ? button.dataset.resume : button.dataset.pause;
+    button.setAttribute('aria-label',button.title);
+  });
+  button.hidden = false;
+
+  // Bring a keyboard target into view without changing the animation clock.
+  function reveal() {
+    viewport.scrollLeft = 0;
+    const target = viewport.querySelector('a:focus-visible');
+    if (!target) {
+      track.style.removeProperty('translate');
+      return;
+    }
+    // Read the paused transform independently of any previous focus offset.
+    const x = new DOMMatrixReadOnly(getComputedStyle(track).transform).m41 + target.offsetLeft;
+    const clipped = x < 0 || x + target.offsetWidth > viewport.clientWidth;
+    track.style.translate = clipped ? -x + 'px' : '0px';
+  }
+  const scheduleReveal = () => requestAnimationFrame(reveal);
+  viewport.addEventListener('focusin',scheduleReveal);
+  viewport.addEventListener('focusout',scheduleReveal);
+  window.addEventListener('resize',scheduleReveal);
+}
+
+if (typeof document !== 'undefined') {
+  document.querySelectorAll('[data-card-balance]').forEach(setupCardBalance);
+  document.querySelectorAll('.updates').forEach(setupTicker);
+  document.querySelectorAll('[data-cost-check]').forEach(setupCalculator);
+}
