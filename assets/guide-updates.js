@@ -5,6 +5,40 @@ export function compareCosts(balance, price, extra) {
   return { now:points-cost, after:points-before-cost, affordable:before<=points };
 }
 
+// Each pair has its own starting value. Movement between the two events
+// must not be attributed to a tap.
+export function readingDelta(start, end) {
+  if (![start, end].every(n => /^[0-9]{1,9}$/.test(n))) return null;
+  return Number(end) - Number(start);
+}
+
+function setupReadingCheck(form) {
+  const es = document.documentElement.lang === 'es';
+  const format = new Intl.NumberFormat(es ? 'es-ES' : 'en-US', {signDisplay:'exceptZero'});
+  const groups = Array.from(form.querySelectorAll('fieldset'), group => ({
+    inputs: Array.from(group.querySelectorAll('input')),
+    output: group.querySelector('output'),
+  }));
+  function update() {
+    for (const {inputs, output} of groups) {
+      const change = readingDelta(...inputs.map(input => input.value));
+      const bad = inputs.some(input => input.value && !input.validity.valid);
+      for (const field of inputs) field.setAttribute('aria-invalid', String(!!field.value && !field.validity.valid));
+      output.classList.toggle('warning', bad || change < 0);
+      if (bad) output.textContent = es ? 'Usa de 1 a 9 cifras sin separadores.' : 'Enter 1–9 digits without separators.';
+      else if (change === null) output.textContent = es ? 'Faltan datos' : 'Enter both values';
+      else if (change < 0) output.textContent = format.format(change) + (es ? ' · Revisa los gastos' : ' · Check spending');
+      else if (!change) output.textContent = es ? '0 · Sin cambio' : '0 · No change';
+      else output.textContent = format.format(change) + (es ? ' · Aumento observado' : ' · Observed increase');
+    }
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('reset', () => requestAnimationFrame(update));
+  update();
+  form.hidden = false;
+}
+
 function setupCalculator(form) {
   const es = document.documentElement.lang === 'es';
   const inputs = [...form.querySelectorAll('input')];
@@ -106,6 +140,7 @@ function setupTicker(bar) {
 }
 
 if (typeof document !== 'undefined') {
+  document.querySelectorAll('[data-reading-check]').forEach(setupReadingCheck);
   document.querySelectorAll('[data-card-balance]').forEach(setupCardBalance);
   document.querySelectorAll('.updates').forEach(setupTicker);
   document.querySelectorAll('[data-cost-check]').forEach(setupCalculator);
